@@ -16,6 +16,13 @@ const nextConfig: NextConfig = {
       // "Mis pedidos" vive dentro de /account desde 2026-10; se mantienen los enlaces viejos
       { source: "/mis-pedidos", destination: "/account/orders", permanent: true },
       { source: "/mis-pedidos/:id", destination: "/account/orders/:id", permanent: true },
+      // Enlace corto a la app de clientes en Play Store: el formulario de afiliación de Culqi no
+      // acepta "?" ni "=" en la URL del comercio. Temporal (307) por si luego hay landing propia.
+      {
+        source: "/app",
+        destination: "https://play.google.com/store/apps/details?id=com.paku.user",
+        permanent: false,
+      },
     ];
   },
   images: {
