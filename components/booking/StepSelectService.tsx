@@ -7,7 +7,7 @@ import { useServices } from "@/hooks/useServices";
 import { servicesService } from "@/lib/api/services";
 import { storeService } from "@/lib/api/store";
 import { WizardNavButtons } from "./WizardLayout";
-import { formatPrice } from "@/types/services";
+import { formatPrice, inStock } from "@/types/services";
 import type { ServiceOut, ServiceAddon } from "@/types/services";
 import type { QuoteOut } from "@/types/api";
 
@@ -117,8 +117,11 @@ export function StepSelectService({
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [petId, currentKey]);
 
+  // Sin insumos (C-57): no se vende. Un adicional ya elegido que se quedó sin insumos se debe quitar.
+  const outOfStockAddons = loadedAddons.filter((a) => selectedAddonIds.includes(a.id) && !inStock(a));
+
   async function handleSelectService(service: ServiceOut) {
-    if (service.price == null) return;
+    if (service.price == null || !inStock(service)) return;
     onSelectService(service);
     if (loadedForId !== service.id) {
       setAddonsLoading(true);
@@ -135,7 +138,9 @@ export function StepSelectService({
     }
   }
 
-  const canContinue = !!selectedService && selectedService.price != null && !quote?.error;
+  const canContinue =
+    !!selectedService && selectedService.price != null && inStock(selectedService) &&
+    outOfStockAddons.length === 0 && !quote?.error;
 
   return (
     <div>
@@ -146,6 +151,13 @@ export function StepSelectService({
           {petName ? ` Los precios son para ${petName}.` : ""}
         </p>
       </div>
+
+      {selectedService && !inStock(selectedService) && (
+        <div className="mb-4 flex items-center gap-2 rounded-xl border border-orange-200 bg-orange-50 px-4 py-3 text-sm text-orange-700">
+          <AlertCircle className="size-4 shrink-0" />
+          «{selectedService.name}» no está disponible por ahora. Elige otro servicio.
+        </div>
+      )}
 
       {unavailableNotice && (
         <div className="mb-4 flex items-center gap-2 rounded-xl border border-orange-200 bg-orange-50 px-4 py-3 text-sm text-orange-700">
@@ -214,6 +226,8 @@ export function StepSelectService({
           {services.map((service) => {
             const isSelected = service.id === selectedServiceId;
             const hasPrice = service.price != null;
+            const available = inStock(service);
+            const sellable = hasPrice && available;
             return (
               <div
                 key={service.id}
@@ -221,13 +235,13 @@ export function StepSelectService({
                   "rounded-2xl border-2 bg-card transition-all",
                   isSelected
                     ? "border-primary ring-4 ring-primary/10"
-                    : hasPrice ? "border-transparent hover:border-primary/30" : "border-transparent opacity-60"
+                    : sellable ? "border-transparent hover:border-primary/30" : "border-transparent opacity-60"
                 )}
               >
                 {/* Cabecera del servicio */}
                 <button
                   onClick={() => handleSelectService(service)}
-                  disabled={!hasPrice}
+                  disabled={!sellable}
                   className="flex w-full items-start justify-between gap-4 p-4 text-left disabled:cursor-not-allowed"
                 >
                   <div className="flex-1">
@@ -240,7 +254,9 @@ export function StepSelectService({
                     )}
                   </div>
                   <div className="shrink-0 text-right">
-                    {hasPrice ? (
+                    {!available ? (
+                      <span className="text-xs font-semibold text-orange-700">No disponible por ahora</span>
+                    ) : hasPrice ? (
                       <span className="text-lg font-extrabold text-primary">
                         {formatPrice(service.price as number, service.currency)}
                       </span>
@@ -266,11 +282,12 @@ export function StepSelectService({
                           {loadedAddons.map((addon) => {
                             const isAddonSelected = selectedAddonIds.includes(addon.id);
                             const addonHasPrice = addon.price != null;
+                            const addonAvailable = inStock(addon);
                             return (
                               <button
                                 key={addon.id}
                                 onClick={() => toggleAddon(addon)}
-                                disabled={!addonHasPrice && !isAddonSelected}
+                                disabled={(!addonHasPrice || !addonAvailable) && !isAddonSelected}
                                 className={cn(
                                   "flex w-full items-center justify-between rounded-xl px-3 py-2.5 transition-all disabled:cursor-not-allowed disabled:opacity-60",
                                   isAddonSelected
@@ -293,15 +310,25 @@ export function StepSelectService({
                                   </div>
                                   <span className="text-sm font-medium">{addon.name}</span>
                                 </div>
-                                <span className="text-sm font-bold text-primary">
-                                  {addonHasPrice ? `+${formatPrice(addon.price as number, addon.currency)}` : "Sin precio"}
-                                </span>
+                                {addonAvailable ? (
+                                  <span className="text-sm font-bold text-primary">
+                                    {addonHasPrice ? `+${formatPrice(addon.price as number, addon.currency)}` : "Sin precio"}
+                                  </span>
+                                ) : (
+                                  <span className="text-xs font-semibold text-orange-700">No disponible por ahora</span>
+                                )}
                               </button>
                             );
                           })}
                         </div>
                         {replacedNote && (
                           <p className="mt-2 text-xs text-muted-foreground">{replacedNote}</p>
+                        )}
+                        {outOfStockAddons.length > 0 && (
+                          <p className="mt-2 flex items-center gap-1.5 text-xs text-orange-700">
+                            <AlertCircle className="size-3.5 shrink-0" />
+                            Quita {outOfStockAddons.map((a) => `«${a.name}»`).join(" y ")}: no está disponible por ahora.
+                          </p>
                         )}
                       </>
                     ) : (

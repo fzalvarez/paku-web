@@ -52,7 +52,8 @@ interface StepPaymentCulqiProps {
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
 // Errores de POST /orders/{id}/pay en los que el backend asegura que no hubo cobro (C-23).
-const NOT_CHARGED_CODES = new Set(["PAYMENT_PROVIDER_ERROR", "PAYMENT_3DS_REQUIRED"]);
+// OUT_OF_STOCK (C-57): falta un insumo del servicio; se rechaza antes de llamar a Culqi.
+const NOT_CHARGED_CODES = new Set(["PAYMENT_PROVIDER_ERROR", "PAYMENT_3DS_REQUIRED", "OUT_OF_STOCK"]);
 
 const BRAND_LABELS: Record<string, string> = {
   visa: "VISA",

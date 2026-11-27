@@ -32,6 +32,10 @@ export interface ServiceAddon {
   code?: string | null;
   /** Códigos que no se pueden combinar con este (paku-backend C-53). */
   incompatible_with?: string[];
+  /** Con mascota: false si algún insumo (junto con su servicio) no alcanza (paku-backend C-57). */
+  stock_available?: boolean;
+  /** «Falta Shampoo» (uso interno; al cliente se le dice «No disponible por ahora»). */
+  stock_message?: string | null;
 }
 
 // ── Producto — respuesta de GET /store/categories/{slug}/products ──────────────
@@ -49,7 +53,13 @@ export interface ServiceOut {
   currency: string;
   /** Solo presente en GET /store/products/{id} */
   available_addons?: ServiceAddon[];
+  /** Con mascota: false si algún insumo de su receta no alcanza (paku-backend C-57). */
+  stock_available?: boolean;
+  stock_message?: string | null;
 }
+
+/** Se puede vender: el backend no lo marcó sin insumos (sin el campo, se asume disponible). */
+export const inStock = (item: { stock_available?: boolean }) => item.stock_available !== false;
 
 // ── Helper ─────────────────────────────────────────────────────────────────────
 
