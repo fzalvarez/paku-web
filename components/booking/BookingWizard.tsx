@@ -11,6 +11,7 @@ import { petsService } from "@/lib/api/pets";
 import { bookingService } from "@/lib/api/booking";
 import { ordersService } from "@/lib/api/orders";
 import { ApiCallError } from "@/lib/api/client";
+import { BOOKING_DRAFT_KEY } from "@/lib/bookingDraft";
 import { timeLima } from "@/lib/utils/dates";
 import { notifyCartUpdated } from "@/hooks/useCart";
 import { WizardProgress, useWizardNavigation } from "./WizardLayout";
@@ -31,9 +32,11 @@ import type { BookingStep } from "./WizardLayout";
 
 // ── Clave y helpers de sessionStorage ────────────────────────────────────────
 
-const SESSION_KEY = "paku:booking_wizard";
+const SESSION_KEY = BOOKING_DRAFT_KEY;
 
 interface WizardSnapshot {
+  /** Dueño de la reserva: otra cuenta en la misma pestaña no la retoma. */
+  userId?: string | null;
   step: BookingStep;
   selectedPetId: string | null;
   selectedPet: Pet | null;
@@ -99,7 +102,7 @@ function formatDay(iso: string): string {
 // ── Componente ────────────────────────────────────────────────────────────────
 
 export function BookingWizard() {
-  const { isAuthenticated } = useAuthContext();
+  const { isAuthenticated, user } = useAuthContext();
   const { balance } = usePendingBalance();
   const searchParams = useSearchParams();
   const preselectServiceId = searchParams.get("service");
@@ -170,6 +173,7 @@ export function BookingWizard() {
     // No guardar pasos finales — al completar/cancelar se limpia el snapshot
     if (currentStep === "order-confirmed") return;
     saveSnapshot({
+      userId: user?.id ?? null,
       step: currentStep,
       selectedPetId,
       selectedPet,
@@ -185,7 +189,7 @@ export function BookingWizard() {
   }, [
     currentStep, selectedPetId, selectedPet, selectedService,
     selectedAddonIds, selectedDate, selectedAddress, hold,
-    cartId, pendingOrderId, amountCents,
+    cartId, pendingOrderId, amountCents, user?.id,
   ]);
 
   // La reserva y el carrito son de una mascota y un servicio: si cambian, se liberan.
@@ -300,26 +304,37 @@ export function BookingWizard() {
   // La reserva guardada en el navegador puede haber cambiado fuera de aquí (el admin la realizó o canceló, o ya se
   // pagó): si ya no espera pago, se empieza de nuevo en vez de quedar atrapado en el paso de pago.
   useEffect(() => {
-    if (!isAuthenticated || !savedOnce?.pendingOrderId) return;
+    if (!isAuthenticated || !user || !savedOnce) return;
+    // Reserva de otra cuenta (o guardada sin dueño, antes de este cambio): se descarta
+    if (savedOnce.userId !== user.id) {
+      handleNewOrder();
+      return;
+    }
+    if (!savedOnce.pendingOrderId) return;
     let cancelled = false;
     ordersService
       .detail(savedOnce.pendingOrderId)
       .then((order) => {
         if (cancelled) return;
         const payable = order.status === "created" && ["pending", "failed"].includes(order.payment_status ?? "pending");
-        if (!payable) {
-          handleNewOrder();
-          setRestartNotice(
-            order.payment_status === "paid"
-              ? "Tu reserva anterior ya está pagada (la ves en Mis pedidos). Puedes pedir un nuevo servicio."
-              : "Tu reserva anterior ya no está pendiente de pago. Puedes pedir un nuevo servicio."
-          );
+        if (payable) {
+          setAmountCents(Math.round(order.total_snapshot * 100)); // el monto lo dice la orden, no el navegador
+          return;
         }
+        handleNewOrder();
+        setRestartNotice(
+          order.payment_status === "paid"
+            ? "Tu reserva anterior ya está pagada (la ves en Mis pedidos). Puedes pedir un nuevo servicio."
+            : "Tu reserva anterior ya no está pendiente de pago. Puedes pedir un nuevo servicio."
+        );
       })
-      .catch(() => { /* sin conexión: se mantiene el asistente como estaba */ });
+      .catch((err) => {
+        // La orden no existe o no es de esta cuenta: se empieza de nuevo. Sin conexión, se deja como estaba.
+        if (!cancelled && err instanceof ApiCallError && [403, 404].includes(err.status)) handleNewOrder();
+      });
     return () => { cancelled = true; };
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isAuthenticated]);
+  }, [isAuthenticated, user?.id]);
 
   // El cliente abandona una reserva que no puede pagar (tarjeta con 3DS, rechazos): se cancela y libera el cupo.
   const handleCancelReservation = useCallback(async () => {

@@ -13,6 +13,7 @@ import { usersService } from "@/lib/api/users";
 import { authService } from "@/lib/api/auth";
 import { signInWithGoogle as firebaseSignInWithGoogle } from "@/lib/auth";
 import { saveTokens, clearTokens } from "@/lib/session";
+import { clearBookingDraft } from "@/lib/bookingDraft";
 import { ApiCallError } from "@/lib/api/client";
 import type { UserProfile, LoginEmailRequest, RegisterRequest } from "@/types/auth";
 
@@ -86,6 +87,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const login = useCallback(async (data: LoginEmailRequest) => {
     const tokens = await authService.login(data);
+    clearBookingDraft(); // la reserva en curso era de la sesión anterior
     saveTokens(tokens.access_token, tokens.refresh_token);
     await fetchUser();
   }, [fetchUser]);
@@ -98,6 +100,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const loginWithGoogle = useCallback(async () => {
     const result = await firebaseSignInWithGoogle();
+    clearBookingDraft();
     saveTokens(result.access_token, result.refresh_token);
     if (result.user) {
       setUser(result.user);
@@ -109,6 +112,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const logout = useCallback(() => {
     clearTokens();
+    clearBookingDraft();
     setUser(null);
     router.push("/");
   }, [router]);
