@@ -10,6 +10,7 @@ import { servicesService } from "@/lib/api/services";
 import { petsService } from "@/lib/api/pets";
 import { bookingService } from "@/lib/api/booking";
 import { ordersService } from "@/lib/api/orders";
+import { ApiCallError } from "@/lib/api/client";
 import { timeLima } from "@/lib/utils/dates";
 import { notifyCartUpdated } from "@/hooks/useCart";
 import { WizardProgress, useWizardNavigation } from "./WizardLayout";
@@ -124,6 +125,10 @@ export function BookingWizard() {
   const [cartId, setCartId]                     = useState<string | null>(savedOnce?.cartId ?? null);
   const [pendingOrderId, setPendingOrderId]     = useState<string | null>(savedOnce?.pendingOrderId ?? null);
   const [amountCents, setAmountCents]           = useState<number>(savedOnce?.amountCents ?? 0);
+  // Aviso al reiniciar el asistente porque la reserva guardada ya no se puede pagar (C-62)
+  const [restartNotice, setRestartNotice]       = useState<string | null>(null);
+  const [cancelling, setCancelling]             = useState(false);
+  const [cancelError, setCancelError]           = useState<string | null>(null);
 
   // Preseleccionar servicio cuando se llega desde /booking?service=<id>
   // (ej. botón "Reservar" de un producto en /paku-spa). Solo aplica en un
@@ -276,6 +281,7 @@ export function BookingWizard() {
 
   const handleNewOrder = useCallback(() => {
     clearSnapshot(); // Limpiar al iniciar nuevo pedido
+    setCancelError(null);
     setSelectedPetId(null);
     setSelectedPet(null);
     setSelectedService(null);
@@ -290,6 +296,53 @@ export function BookingWizard() {
     setAmountCents(0);
     goTo("select-pet");
   }, [goTo]);
+
+  // La reserva guardada en el navegador puede haber cambiado fuera de aquí (el admin la realizó o canceló, o ya se
+  // pagó): si ya no espera pago, se empieza de nuevo en vez de quedar atrapado en el paso de pago.
+  useEffect(() => {
+    if (!isAuthenticated || !savedOnce?.pendingOrderId) return;
+    let cancelled = false;
+    ordersService
+      .detail(savedOnce.pendingOrderId)
+      .then((order) => {
+        if (cancelled) return;
+        const payable = order.status === "created" && ["pending", "failed"].includes(order.payment_status ?? "pending");
+        if (!payable) {
+          handleNewOrder();
+          setRestartNotice(
+            order.payment_status === "paid"
+              ? "Tu reserva anterior ya está pagada (la ves en Mis pedidos). Puedes pedir un nuevo servicio."
+              : "Tu reserva anterior ya no está pendiente de pago. Puedes pedir un nuevo servicio."
+          );
+        }
+      })
+      .catch(() => { /* sin conexión: se mantiene el asistente como estaba */ });
+    return () => { cancelled = true; };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isAuthenticated]);
+
+  // El cliente abandona una reserva que no puede pagar (tarjeta con 3DS, rechazos): se cancela y libera el cupo.
+  const handleCancelReservation = useCallback(async () => {
+    if (!pendingOrderId) return;
+    if (!window.confirm("¿Cancelar esta reserva? Se libera el cupo y no se te cobrará nada. Luego puedes pedir de nuevo.")) return;
+    setCancelling(true);
+    setCancelError(null);
+    try {
+      await ordersService.cancelUnpaid(pendingOrderId);
+      handleNewOrder();
+      setRestartNotice("Cancelamos tu reserva sin cobro. Puedes pedir un nuevo servicio.");
+    } catch (err) {
+      if (err instanceof ApiCallError && err.status === 409) {
+        // Ya no se puede pagar ni cancelar desde aquí (p. ej. el servicio ya empezó): se empieza de nuevo igual.
+        handleNewOrder();
+        setRestartNotice(err.message);
+      } else {
+        setCancelError(err instanceof Error ? err.message : "No se pudo cancelar la reserva. Intenta de nuevo.");
+      }
+    } finally {
+      setCancelling(false);
+    }
+  }, [pendingOrderId, handleNewOrder]);
 
   // Si no está autenticado, mostrar mensaje
   if (!isAuthenticated) {
@@ -324,6 +377,13 @@ export function BookingWizard() {
     <div className="mx-auto max-w-3xl">
       {currentStep !== "order-confirmed" && (
         <WizardProgress currentStep={currentStep} />
+      )}
+
+      {restartNotice && (
+        <div className="mb-6 flex items-start justify-between gap-3 rounded-xl border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-800">
+          <span>{restartNotice}</span>
+          <button onClick={() => setRestartNotice(null)} className="shrink-0 text-xs font-semibold underline">Cerrar</button>
+        </div>
       )}
 
       {showHoldBanner && hold && (
@@ -397,13 +457,29 @@ export function BookingWizard() {
       )}
 
       {currentStep === "payment" && cartId && pendingOrderId && (
-        <StepPaymentCulqi
-          orderId={pendingOrderId}
-          amountCents={amountCents}
-          currency="PEN"
-          onPaymentSuccess={handlePaymentSuccess}
-          onBack={goBack}
-        />
+        <>
+          <StepPaymentCulqi
+            orderId={pendingOrderId}
+            amountCents={amountCents}
+            currency="PEN"
+            onPaymentSuccess={handlePaymentSuccess}
+            onBack={goBack}
+          />
+          <div className="mt-6 rounded-xl border border-border px-4 py-3 text-sm">
+            <p className="text-muted-foreground">
+              ¿No puedes pagar con esta tarjeta? Prueba con otra o con Yape. También puedes cancelar la reserva sin
+              cobro y pedir de nuevo.
+            </p>
+            <button
+              onClick={handleCancelReservation}
+              disabled={cancelling}
+              className="mt-2 text-sm font-semibold text-destructive underline disabled:opacity-60"
+            >
+              {cancelling ? "Cancelando…" : "Cancelar esta reserva"}
+            </button>
+            {cancelError && <p className="mt-1 text-xs text-destructive">{cancelError}</p>}
+          </div>
+        </>
       )}
 
       {currentStep === "order-confirmed" && (

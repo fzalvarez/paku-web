@@ -93,4 +93,13 @@ export const ordersService = {
   retryPayment(orderId: string): Promise<OrderOut> {
     return apiClient.post<OrderOut>(ENDPOINTS.ORDERS.RETRY_PAYMENT(orderId), {});
   },
+
+  /**
+   * POST /orders/{id}/cancel-unpaid (paku-backend C-62)
+   * Cancela la reserva propia sin pagar (pendiente o fallida) para pedir de nuevo; libera el cupo.
+   * 409 ORDER_NOT_CANCELLABLE si ya está pagada o el servicio empezó.
+   */
+  cancelUnpaid(orderId: string): Promise<OrderOut> {
+    return apiClient.post<OrderOut>(`/orders/${orderId}/cancel-unpaid`, {});
+  },
 };
