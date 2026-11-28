@@ -143,3 +143,114 @@ export function decisionesAEnviar(
     .filter((c) => typeof decisiones[c.tipo] === "boolean" && decisiones[c.tipo] !== iniciales[c.tipo])
     .map((c) => ({ tipo: c.tipo, concedido: decisiones[c.tipo] as boolean, version_texto: c.version_texto }));
 }
+
+// ── Mascotas en HCVet (paku-backend feature 0030) ─────────────────────────────
+
+export interface VinculoMascotaHcvet {
+  estado: "pendiente" | "sincronizado" | "fallido" | "conflicto" | "desvinculada";
+  motivo: string | null;
+  /** Identificador único en HCVet. El id de la mascota en Paku no cambia. */
+  hcvet_mascota_id: number | null;
+  origen: "paku" | "hcvet";
+  /** HCVet la asoció de forma provisional (registro con acceso básico). */
+  provisional: boolean | null;
+  sincronizado_en: string | null;
+  operaciones_pendientes: number;
+  /** Datos generales distintos en HCVet (cambios de otra veterinaria o del dueño). */
+  diferencias: string[];
+}
+
+export interface MascotaPakuHcvet {
+  pet_id: string;
+  nombre: string;
+  especie: string;
+  hcvet: VinculoMascotaHcvet | null;
+  puede_registrar: boolean;
+}
+
+export interface MascotaEnHcvet {
+  hcvet_mascota_id: number;
+  nombre: string;
+  especie: string;
+  raza: string | null;
+  sexo: string | null;
+  fecha_nacimiento: string | null;
+  procedencia: string | null;
+  asociacion_provisional: boolean;
+  /** Mascota de Paku vinculada a esta ficha, si la hay. */
+  pet_id: string | null;
+  incorporable: boolean;
+}
+
+export interface MascotasHcvet {
+  integracion_autorizada: boolean;
+  mascotas: MascotaPakuHcvet[];
+  hcvet: { consultado: boolean; motivo: string | null; mascotas: MascotaEnHcvet[] };
+}
+
+export interface DescripcionMascota {
+  texto: string;
+  tono: DescripcionEstado["tono"];
+  /** Acción que se ofrece al cliente. */
+  accion: "registrar" | "reintentar" | "desvincular" | null;
+}
+
+const CAMPOS: Record<string, string> = {
+  nombre: "nombre",
+  especie: "especie",
+  raza: "raza",
+  sexo: "sexo",
+  fecha_nacimiento: "fecha de nacimiento",
+  esterilizado: "esterilización",
+};
+
+/** Estado de una mascota de Paku en HCVet. Lo pendiente nunca se muestra como registrado. */
+export function describirMascota(m: MascotaPakuHcvet): DescripcionMascota {
+  const v = m.hcvet;
+  if (!v || v.estado === "desvinculada") {
+    return {
+      texto: v ? "Desvinculada de HCVet (su historial en HCVet se conserva)." : "Sin registrar en HCVet.",
+      tono: "neutral",
+      accion: m.puede_registrar ? "registrar" : null,
+    };
+  }
+  switch (v.estado) {
+    case "sincronizado": {
+      let texto = v.provisional
+        ? "En HCVet, asociada de forma provisional hasta que confirmes tu historial."
+        : "Registrada en HCVet.";
+      if (v.motivo === "CAMBIOS_EN_HCVET") texto += " Hay cambios más recientes en HCVet; no los sobrescribimos.";
+      if (v.diferencias.length) {
+        texto += ` En HCVet tiene otro dato en: ${v.diferencias.map((c) => CAMPOS[c] ?? c).join(", ")}.`;
+      }
+      return { texto, tono: "ok", accion: "desvincular" };
+    }
+    case "conflicto":
+      return {
+        texto:
+          v.motivo === "POSIBLE_DUPLICADO"
+            ? "Puede que ya exista en HCVet. Si es una de tus mascotas de HCVet, vincúlala."
+            : "HCVet la rechazó por un conflicto. Nuestro equipo lo revisará.",
+        tono: "error",
+        accion: "reintentar",
+      };
+    case "fallido":
+      return { texto: "No se pudo registrar en HCVet.", tono: "error", accion: "reintentar" };
+    default:
+      return { texto: "Registro en HCVet pendiente.", tono: "pendiente", accion: null };
+  }
+}
+
+const MOTIVOS_HCVET: Record<string, string> = {
+  INTEGRACION_INACTIVA: "La conexión con HCVet aún no está activa.",
+  HCVET_NOT_LINKED: "Conecta tu cuenta con HCVet para ver tus mascotas registradas allí.",
+  ACCESO_BASICO:
+    "Ya tenías un registro en HCVet: tus mascotas anteriores no se muestran hasta que lo autorices en una veterinaria " +
+    "con acceso a tu historial.",
+  HCVET_NO_DISPONIBLE: "HCVet no responde ahora. Tus mascotas de Paku no se ven afectadas.",
+};
+
+/** Por qué no se muestran las mascotas que el cliente tiene en HCVet. */
+export function motivoMascotasHcvet(motivo: string | null): string | null {
+  return motivo ? (MOTIVOS_HCVET[motivo] ?? "No pudimos consultar tus mascotas de HCVet.") : null;
+}

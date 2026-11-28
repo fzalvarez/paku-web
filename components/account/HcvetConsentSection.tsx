@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { InlineAlert } from "@/components/account/InlineAlert";
+import { HcvetPetsSection } from "@/components/account/HcvetPetsSection";
 import { hcvetService } from "@/lib/api/hcvet";
 import { ApiCallError } from "@/lib/api/client";
 import {
@@ -148,6 +149,13 @@ export function HcvetConsentSection() {
           {guardando && <Loader2 className="size-4 animate-spin" />} Guardar decisiones
         </Button>
       </div>
+
+      {/* Feature 0030: mascotas en HCVet, una vez autorizada la integración. */}
+      {!["sin_autorizar", "revocado"].includes(estado.integracion.estado) && (
+        <div className="border-t border-border/60 pt-5">
+          <HcvetPetsSection />
+        </div>
+      )}
     </div>
   );
 }

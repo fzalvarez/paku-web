@@ -767,6 +767,8 @@ export default function PetProfilePage() {
                   <li key={entry.id} className="flex items-center justify-between rounded-lg bg-muted/40 px-3 py-2">
                     <span className="text-xs text-muted-foreground">
                       {new Date(entry.occurred_at).toLocaleDateString("es-PE", { day: "numeric", month: "short", year: "numeric" })}
+                      {/* Feature 0031: peso clínico de otro establecimiento (HCVet); no cambia el peso de Paku. */}
+                      {entry.source === "hcvet" && ` · ${entry.origin_name ?? "HCVet"}`}
                     </span>
                     <span className="text-sm font-bold text-foreground">{entry.data.weight_kg} kg</span>
                   </li>

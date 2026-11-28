@@ -36,12 +36,23 @@ export interface PetRecordOut {
   created_at: string;
   updated_at: string;
   recorded_by_user_id: string | null;
-  recorded_by_role: "owner" | "groomer" | "admin" | "system";
+  /** "external": de otro establecimiento o del dueño, traído de HCVet (feature 0031, solo lectura). */
+  recorded_by_role: "owner" | "groomer" | "admin" | "system" | "external";
   recorded_by_name?: string | null;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   data: Record<string, any>;
   attachment_ids: string[];
   deleted_at: string | null;
+  // ── Historial consolidado con HCVet (feature 0031), opcionales ──
+  /** "paku" (registrado en Paku) | "hcvet" (otro establecimiento; no se anula ni corrige desde Paku). */
+  source?: "paku" | "hcvet";
+  origin_name?: string | null;
+  /** propietario | groomer | veterinario | administrativo | automatizado */
+  author_type?: string | null;
+  professional?: string | null;
+  /** Solo en los de Paku: estado del envío a HCVet. */
+  hcvet_status?: string | null;
+  hcvet_id?: number | null;
 }
 
 export interface CreatePetRecordPayload {
@@ -74,7 +85,7 @@ export interface ListRecordsParams {
   type?: RecordType;
   date_from?: string;
   date_to?: string;
-  recorded_by_role?: "owner" | "groomer" | "admin" | "system";
+  recorded_by_role?: "owner" | "groomer" | "admin" | "system" | "external";
   limit?: number;
   offset?: number;
 }

@@ -1,6 +1,49 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { decisionesAEnviar, decisionesIniciales, describirEstado } from "../../lib/hcvet.ts";
+import {
+  decisionesAEnviar,
+  decisionesIniciales,
+  describirEstado,
+  describirMascota,
+  motivoMascotasHcvet,
+} from "../../lib/hcvet.ts";
+
+// ── Mascotas (feature 0030) ──
+const mascota = (hcvet = null, puede_registrar = true) => ({ pet_id: "p1", nombre: "Toby", especie: "dog", hcvet, puede_registrar });
+const vinculo = (estado, extra = {}) => ({
+  estado, motivo: null, hcvet_mascota_id: estado === "sincronizado" ? 321 : null, origen: "paku", provisional: false,
+  sincronizado_en: null, operaciones_pendientes: 0, diferencias: [], ...extra,
+});
+
+test("mascota sin registrar ofrece registrarla solo si se puede", () => {
+  assert.equal(describirMascota(mascota()).accion, "registrar");
+  assert.equal(describirMascota(mascota(null, false)).accion, null);
+});
+
+test("lo pendiente nunca se muestra como registrado", () => {
+  const d = describirMascota(mascota(vinculo("pendiente")));
+  assert.equal(d.tono, "pendiente");
+  assert.equal(d.accion, null);
+  assert.doesNotMatch(d.texto, /^Registrada/);
+});
+
+test("registrada: provisional, diferencias con HCVet y desvincular", () => {
+  const d = describirMascota(mascota(vinculo("sincronizado", { provisional: true, diferencias: ["nombre"] })));
+  assert.equal(d.accion, "desvincular");
+  assert.match(d.texto, /provisional/);
+  assert.match(d.texto, /nombre/);
+});
+
+test("posible duplicado invita a vincular y permite reintentar", () => {
+  const d = describirMascota(mascota(vinculo("conflicto", { motivo: "POSIBLE_DUPLICADO" })));
+  assert.equal(d.accion, "reintentar");
+  assert.match(d.texto, /vincúlala/);
+});
+
+test("motivo de no consultar HCVet", () => {
+  assert.equal(motivoMascotasHcvet(null), null);
+  assert.match(motivoMascotasHcvet("HCVET_NO_DISPONIBLE"), /no se ven afectadas/);
+});
 
 const V = "borrador-2026-11-28";
 const consentimiento = (tipo, decision = null) => ({ tipo, titulo: tipo, texto: "…", version_texto: V, decision });
