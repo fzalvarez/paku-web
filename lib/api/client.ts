@@ -123,6 +123,23 @@ async function request<T>(
   return response.json() as Promise<T>;
 }
 
+/** Descarga autenticada de un archivo (p. ej. el PDF de un comprobante). Renueva la sesión una vez si hace falta. */
+export async function fetchAuthBlob(path: string): Promise<Blob> {
+  const url = `${BASE_URL}${path}`;
+  const send = (token: string | null | undefined) =>
+    fetch(url, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+  let response = await send(getAccessToken());
+  if (response.status === 401) {
+    const newToken = await refreshAccessToken();
+    if (newToken) response = await send(newToken);
+  }
+  if (!response.ok) {
+    const body = await response.json().catch(() => ({}));
+    throw parseApiError(body as Record<string, unknown>, response.status);
+  }
+  return response.blob();
+}
+
 // ── Cliente autenticado ───────────────────────────────────────────────────────
 
 export const apiClient = {

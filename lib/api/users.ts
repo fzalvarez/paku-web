@@ -17,12 +17,17 @@ export interface SetPasswordRequest {
 }
 
 export interface CompleteProfileRequest {
-  first_name: string;
-  last_name: string;
   phone: string;
   sex: "male" | "female";
   birth_date: string;
+  dni?: string;
+}
+
+/** Respuesta de la consulta de DNI: nombres oficiales para mostrar como "datos del DNI". */
+export interface DniConsultaResponse {
   dni: string;
+  nombres: string;
+  apellidos: string;
 }
 
 /**
@@ -47,4 +52,12 @@ export const usersService = {
   /** PUT /users/me/complete → completar perfil (usuarios OAuth) */
   completeProfile: (data: CompleteProfileRequest) =>
     apiClient.put<UserProfile>(`${ENDPOINTS.USERS.ME}/complete`, data),
+
+  /**
+   * POST /users/me/dni/consulta → nombres y apellidos oficiales (requiere sesión de cliente).
+   * Errores: 404 DNI_NOT_FOUND, 429 DNI_LOOKUP_RATE_LIMITED (detail.retry_after), 503 DNI_LOOKUP_UNAVAILABLE.
+   * Los nombres legales se guardan en el backend cuando luego se guarda ese DNI en el perfil.
+   */
+  consultarDni: (dni: string) =>
+    apiClient.post<DniConsultaResponse>(`${ENDPOINTS.USERS.ME}/dni/consulta`, { dni }),
 };

@@ -20,7 +20,7 @@ export interface RegisterRequest {
   last_name: string;
   sex: UserSex;
   birth_date: string; // ISO: "YYYY-MM-DD"
-  dni?: string; // opcional según backend
+  dni?: string; // 8 dígitos; la web lo pide siempre (feature 0027). Vacío = no enviado.
 }
 
 export interface SocialLoginRequest {
@@ -43,6 +43,16 @@ export interface UserProfile {
   birth_date: string | null;
   dni: string | null;
   profile_photo_url: string | null;
+  /** Lo que falta para reservar (p. ej. ["dni"]) — feature 0027 de paku-backend. */
+  missing_profile_fields?: string[];
+  /**
+   * Nombres oficiales del DNI (nombres legales). Los llena el backend tras una consulta de DNI; la web no los envía.
+   * Son independientes del nombre visible (first_name/last_name) y NO prueban titularidad.
+   */
+  legal_first_name?: string | null;
+  legal_last_name?: string | null;
+  legal_data_source?: string | null;
+  legal_data_checked_at?: string | null;
 }
 
 /** Alias para compatibilidad con código anterior */

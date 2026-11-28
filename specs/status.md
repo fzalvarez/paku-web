@@ -144,6 +144,13 @@ Feature `paku-backend/specs/features/0003-saldo-por-peso`.
   desconocido": el backend asegura que no hubo cobro y se ofrece reintentar.
 - Pendiente: la web no ofrece Yape (solo tarjeta guardada o nueva); el backend ya lo acepta.
 
+## Comprobante electrónico del pedido — C-55 (2026-11-26, sin commit)
+
+Feature `paku-backend/specs/features/0023-facturacion-intifact`.
+- Detalle del pedido pagado: bloque «Comprobante electrónico» (`components/account/OrderInvoices.tsx`) con la boleta o
+  factura, su estado y la descarga del PDF (`lib/api/invoicing.ts`; descarga autenticada con `fetchAuthBlob` en
+  `lib/api/client.ts`). Sin comprobante todavía: «se está emitiendo». El cliente también lo recibe por correo.
+
 ## Pendientes heredados
 
 - [ ] `home-v2` vs `page.tsx` actual (`HeroSectionV2` es la home en uso).
@@ -162,3 +169,19 @@ Feature `paku-backend/specs/features/0003-saldo-por-peso`.
   `POST /wallet/cards` con el JWT del usuario; paku-backend administra Customer/Card y se comunica con
   culqi-python. El cobro de órdenes también lo orquesta paku-backend con `POST /orders/{id}/pay`.
 - `pnpm lint`: 0 problemas. `pnpm build`: OK.
+
+## Registro con DNI (feature 0027 de paku-backend, 2026-11-28)
+
+- DNI obligatorio en el registro con correo; después de crear la cuenta (ya con sesión) el diálogo ofrece
+  «Consultar DNI» para guardar los nombres legales. Lo mismo tras Google (con teléfono, sexo y fecha si falta) y tras
+  iniciar sesión sin DNI (regularización; «Hacerlo después» mientras el backend no lo exija).
+- «Mi perfil»: consulta de DNI, nombres legales aparte del nombre visible y aviso si falta el DNI.
+- 429 de la consulta: el botón espera los segundos de `Retry-After`.
+- Lógica en `lib/dni.ts` con pruebas (`pnpm test:dni`). **Pendiente:** probarlo en navegador contra un backend con
+  Datos Perú configurado.
+
+## Historial clínico en HCVet (paku-backend feature 0028, 2026-11-28)
+
+- «Mi perfil» → sección «Historial clínico (HCVet)»: cinco consentimientos con «Acepto / No acepto» sin preselección y
+  estado del vínculo (nunca muestra lo pendiente como conectado; explica el vínculo de acceso básico, D-105).
+- Lógica en `lib/hcvet.ts` con pruebas (`pnpm test:hcvet`). **Pendiente:** probarlo en navegador.

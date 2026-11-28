@@ -29,6 +29,7 @@ import Link from "next/link";
 import { orderStatusInfo, paymentStatusInfo, label, SKIP_REASON_LABELS } from "@/lib/labels";
 import { orderScheduleText, timeLima } from "@/lib/utils/dates";
 import { useOrderExtras } from "@/hooks/useOrderExtras";
+import { OrderInvoices } from "@/components/account/OrderInvoices";
 import { ServiceSteps } from "@/components/orders/ServiceSteps";
 import { OrderPhotos } from "@/components/orders/OrderPhotos";
 import { DelayNotice } from "@/components/orders/DelayNotice";
@@ -586,6 +587,9 @@ function OrderDetailContent({ order, onOrderUpdated }: OrderDetailContentProps) 
           </Button>
         )}
       </div>
+
+      {/* Boleta o factura del pedido (C-55) */}
+      <OrderInvoices orderId={order.id} paid={paymentStatus === "paid"} />
 
       {/* Modal de pago — reutiliza el mismo flujo de Culqi del checkout
           (POST /orders/{id}/pay) sobre esta orden puntual, ya sea el

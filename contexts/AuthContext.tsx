@@ -26,9 +26,10 @@ interface AuthState {
 }
 
 interface AuthActions {
-  login: (data: LoginEmailRequest) => Promise<void>;
-  register: (data: RegisterRequest) => Promise<void>;
-  loginWithGoogle: () => Promise<{ isNewUser: boolean }>;
+  /** Devuelve el perfil cargado (para decidir el paso de DNI del onboarding). */
+  login: (data: LoginEmailRequest) => Promise<UserProfile | null>;
+  register: (data: RegisterRequest) => Promise<UserProfile | null>;
+  loginWithGoogle: () => Promise<{ isNewUser: boolean; user: UserProfile | null }>;
   logout: () => void;
   refreshUser: () => Promise<void>;
 }
@@ -47,12 +48,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
 
   // Cargar usuario al iniciar (si hay token en cookie)
-  const fetchUser = useCallback(async () => {
+  const fetchUser = useCallback(async (): Promise<UserProfile | null> => {
     try {
       const profile = await usersService.getMe();
       setUser(profile);
+      return profile;
     } catch {
       setUser(null);
+      return null;
     }
   }, []);
 
@@ -89,25 +92,26 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const tokens = await authService.login(data);
     clearBookingDraft(); // la reserva en curso era de la sesión anterior
     saveTokens(tokens.access_token, tokens.refresh_token);
-    await fetchUser();
+    return fetchUser();
   }, [fetchUser]);
 
   const register = useCallback(async (data: RegisterRequest) => {
     // El registro no devuelve tokens — se hace login automático después
     await authService.register(data);
-    await login({ email: data.email, password: data.password });
+    return login({ email: data.email, password: data.password });
   }, [login]);
 
   const loginWithGoogle = useCallback(async () => {
     const result = await firebaseSignInWithGoogle();
     clearBookingDraft();
     saveTokens(result.access_token, result.refresh_token);
-    if (result.user) {
-      setUser(result.user);
+    let profile: UserProfile | null = result.user ?? null;
+    if (profile) {
+      setUser(profile);
     } else {
-      await fetchUser();
+      profile = await fetchUser();
     }
-    return { isNewUser: result.is_new_user };
+    return { isNewUser: result.is_new_user, user: profile };
   }, [fetchUser]);
 
   const logout = useCallback(() => {

@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
-import { Loader2, User, Lock, Eye, EyeOff } from "lucide-react";
+import { Loader2, User, Lock, Eye, EyeOff, Stethoscope } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { AccountPageHeader } from "@/components/account/AccountPageHeader";
@@ -12,6 +12,10 @@ import type { UpdateMeRequest, SetPasswordRequest } from "@/lib/api/users";
 import { cn } from "@/lib/utils";
 import { Label } from "@/components/ui/label";
 import { NativeSelect } from "@/components/ui/native-select";
+import { DniLookupField } from "@/components/account/DniLookupField";
+import { HcvetConsentSection } from "@/components/account/HcvetConsentSection";
+import { ApiCallError } from "@/lib/api/client";
+import { necesitaRegularizarDni, normalizarDni } from "@/lib/dni";
 
 // ── Sección reutilizable ───────────────────────────────────────────────────────
 
@@ -83,11 +87,16 @@ function PersonalDataForm() {
     setFeedback(null);
     setLoading(true);
     try {
-      await usersService.updateMe(form);
+      // DNI vacío = no enviado (no borra el guardado). Guardar un DNI consultado guarda sus nombres legales.
+      const dni = normalizarDni(form.dni);
+      await usersService.updateMe({ ...form, dni: dni || undefined });
       await refreshUser();
       setFeedback({ type: "success", msg: "Perfil actualizado correctamente." });
-    } catch {
-      setFeedback({ type: "error", msg: "No se pudo actualizar el perfil. Intenta de nuevo." });
+    } catch (err) {
+      const msg = err instanceof ApiCallError && err.code.startsWith("DNI_")
+        ? err.message
+        : "No se pudo actualizar el perfil. Intenta de nuevo.";
+      setFeedback({ type: "error", msg });
     } finally {
       setLoading(false);
     }
@@ -95,6 +104,17 @@ function PersonalDataForm() {
 
   return (
     <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+      {/* Regularización: clientes existentes sin DNI (feature 0027) */}
+      {necesitaRegularizarDni(user) && (
+        <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+          <p className="font-semibold">Completa tu DNI</p>
+          <p className="mt-0.5">
+            Lo necesitamos para identificarte en tus servicios. Escríbelo, pulsa «Consultar DNI» para traer tus
+            nombres oficiales y guarda los cambios.
+          </p>
+        </div>
+      )}
+
       {/* Email (solo lectura) */}
       <div className="flex flex-col gap-1.5">
         <Label>
@@ -104,7 +124,7 @@ function PersonalDataForm() {
         <p className="text-xs text-muted-foreground">El correo no se puede modificar.</p>
       </div>
 
-      {/* Nombre + Apellido */}
+      {/* Nombre visible (independiente del nombre legal del DNI) */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <div className="flex flex-col gap-1.5">
           <Label>Nombre</Label>
@@ -114,19 +134,28 @@ function PersonalDataForm() {
           <Label>Apellido</Label>
           <Input placeholder="Apellido" value={form.last_name} onChange={set("last_name")} />
         </div>
+        <p className="-mt-2 text-xs text-muted-foreground sm:col-span-2">
+          Es el nombre que verás en Paku. Tus nombres legales vienen de tu DNI y no cambian este nombre.
+        </p>
       </div>
 
-      {/* Teléfono + DNI */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <div className="flex flex-col gap-1.5">
-          <Label>Teléfono</Label>
-          <Input type="tel" placeholder="123 456 789" value={form.phone} onChange={set("phone")} />
-        </div>
-        <div className="flex flex-col gap-1.5">
-          <Label>DNI</Label>
-          <Input placeholder="12345678" value={form.dni} onChange={set("dni")} />
-        </div>
+      {/* Teléfono */}
+      <div className="flex flex-col gap-1.5">
+        <Label>Teléfono</Label>
+        <Input type="tel" placeholder="123 456 789" value={form.phone} onChange={set("phone")} />
       </div>
+
+      {/* DNI con consulta de nombres legales (requiere sesión: aquí siempre la hay) */}
+      <DniLookupField
+        value={form.dni ?? ""}
+        onChange={(dni) => setForm((p) => ({ ...p, dni }))}
+        puedeConsultar={user?.role === "user"}
+        legalesGuardados={
+          user?.dni && user.legal_first_name && user.legal_last_name
+            ? { dni: user.dni, nombres: user.legal_first_name, apellidos: user.legal_last_name }
+            : null
+        }
+      />
 
       {/* Fecha nacimiento + Sexo */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -297,6 +326,16 @@ export default function ProfilePage() {
         accent="secondary"
       >
         <PasswordForm />
+      </SectionCard>
+
+      {/* Historial clínico en HCVet (feature 0028): consentimientos y estado del vínculo */}
+      <SectionCard
+        icon={Stethoscope}
+        title="Historial clínico (HCVet)"
+        description="Decide si Paku conecta tu cuenta con HCVet, el historial clínico veterinario compartido."
+        accent="primary"
+      >
+        <HcvetConsentSection />
       </SectionCard>
     </div>
   );

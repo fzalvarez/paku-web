@@ -7,7 +7,9 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test:payments": "node --experimental-strip-types --test tests/payments/card-expiration.test.mjs"
+    "test:payments": "node --experimental-strip-types --test tests/payments/card-expiration.test.mjs",
+    "test:dni": "node --experimental-strip-types --test tests/dni/dni.test.mjs",
+    "test:hcvet": "node --experimental-strip-types --test tests/hcvet/hcvet.test.mjs"
   },
   "dependencies": {
     "@mapbox/polyline": "^1.2.1",

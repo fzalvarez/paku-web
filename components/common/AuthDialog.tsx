@@ -14,7 +14,10 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { useAuthContext } from "@/contexts/AuthContext";
-import type { RegisterRequest } from "@/types/auth";
+import { ApiCallError } from "@/lib/api/client";
+import { esDniValido, limpiarEntradaDni, normalizarDni } from "@/lib/dni";
+import { DniOnboardingStep, debeMostrarPasoDni } from "@/components/common/DniOnboardingStep";
+import type { RegisterRequest, UserProfile } from "@/types/auth";
 
 // ── Tipos internos ────────────────────────────────────────────────────────────
 type AuthTab = "login" | "register";
@@ -127,7 +130,7 @@ function PasswordInput({
 }
 
 // ── Formulario: Login ─────────────────────────────────────────────────────────
-function LoginForm({ onSuccess, onClose }: { onSuccess: () => void; onClose: () => void }) {
+function LoginForm({ onSuccess, onClose }: { onSuccess: (user: UserProfile | null) => void; onClose: () => void }) {
   const { login } = useAuthContext();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -139,8 +142,8 @@ function LoginForm({ onSuccess, onClose }: { onSuccess: () => void; onClose: () 
     setError(null);
     setLoading(true);
     try {
-      await login({ email, password });
-      onSuccess();
+      const usuario = await login({ email, password });
+      onSuccess(usuario);
     } catch (err) {
       console.error(err);
       setError("Credenciales incorrectas. Intenta de nuevo.");
@@ -198,8 +201,8 @@ const INITIAL_REGISTER: RegisterRequest = {
   dni: "",
 };
 
-function RegisterForm({ onSuccess }: { onSuccess: () => void }) {
-  const { register, login } = useAuthContext();
+function RegisterForm({ onSuccess }: { onSuccess: (user: UserProfile | null) => void }) {
+  const { register } = useAuthContext();
   const [form, setForm] = useState<RegisterRequest>(INITIAL_REGISTER);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -214,6 +217,10 @@ function RegisterForm({ onSuccess }: { onSuccess: () => void }) {
       setForm((prev) => ({ ...prev, [key]: e.target.value }));
 
   function parseServerError(err: unknown): string {
+    // DNI repetido o inválido: el mensaje ya viene en español (lib/api/errors.ts)
+    if (err instanceof ApiCallError && (err.code.startsWith("DNI_") || err.code === "VALIDATION_ERROR")) {
+      return err.message;
+    }
     if (err && typeof err === "object" && "message" in err) {
       const msg = (err as { message: string }).message;
       if (msg.includes("Email already registered") || msg.includes("already registered"))
@@ -225,17 +232,17 @@ function RegisterForm({ onSuccess }: { onSuccess: () => void }) {
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!passwordValid) return;
+    if (!esDniValido(form.dni)) {
+      setError("Ingresa tu DNI de 8 dígitos.");
+      return;
+    }
     setError(null);
     setLoading(true);
     try {
-      // Limpiar dni vacío para no enviarlo al backend si no se proporcionó
-      const payload: RegisterRequest = {
-        ...form,
-        dni: form.dni?.trim() || undefined,
-      };
-      await register(payload);
-      await login({ email: form.email, password: form.password });
-      onSuccess();
+      const payload: RegisterRequest = { ...form, dni: normalizarDni(form.dni) };
+      // register() ya inicia sesión: con la sesión, el paso siguiente consulta el DNI (requiere estar autenticado)
+      const usuario = await register(payload);
+      onSuccess(usuario);
     } catch (err) {
       console.error(err);
       setError(parseServerError(err));
@@ -281,7 +288,7 @@ function RegisterForm({ onSuccess }: { onSuccess: () => void }) {
         showRules
       />
 
-      {/* Teléfono + DNI (opcional) */}
+      {/* Teléfono + DNI (obligatorio en la web; se consulta apenas exista la cuenta) */}
       <div className="grid grid-cols-2 gap-3">
         <Input
           type="tel"
@@ -293,9 +300,14 @@ function RegisterForm({ onSuccess }: { onSuccess: () => void }) {
         />
         <div className="relative">
           <Input
-            placeholder="DNI (opcional)"
+            placeholder="DNI"
+            inputMode="numeric"
             value={form.dni}
-            onChange={set("dni")}
+            onChange={(e) => setForm((p) => ({ ...p, dni: limpiarEntradaDni(e.target.value) }))}
+            required
+            pattern="[0-9]{8}"
+            title="El DNI tiene 8 dígitos."
+            maxLength={8}
             autoComplete="off"
           />
         </div>
@@ -321,6 +333,10 @@ function RegisterForm({ onSuccess }: { onSuccess: () => void }) {
         </select>
       </div>
 
+      <p className="-mt-1 text-xs text-muted-foreground">
+        Al crear tu cuenta podrás consultar tus nombres oficiales con tu DNI. Tu nombre visible es el que escribes arriba.
+      </p>
+
       {error && (
         <p className="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">
           {error}
@@ -340,6 +356,8 @@ export function AuthDialog({ open, onOpenChange, defaultTab = "register" }: Auth
   const [tab, setTab] = useState<AuthTab>(defaultTab);
   const [socialLoading, setSocialLoading] = useState(false);
   const [socialError, setSocialError] = useState<string | null>(null);
+  // Paso de DNI con sesión ya iniciada (registro, Google o regularización de cuentas sin DNI)
+  const [pasoDni, setPasoDni] = useState<UserProfile | null>(null);
   const { loginWithGoogle } = useAuthContext();
 
   // El dialog no se desmonta al cerrarse (solo cambia `open`), así que el
@@ -347,12 +365,18 @@ export function AuthDialog({ open, onOpenChange, defaultTab = "register" }: Auth
   // si no, el botón "Regístrate" puede abrir en "login" si esa fue la
   // última pestaña vista.
   useEffect(() => {
-    if (open) setTab(defaultTab);
+    if (open) {
+      setTab(defaultTab);
+      setPasoDni(null);
+    }
   }, [open, defaultTab]);
 
-  function handleSuccess() {
+  function handleSuccess(usuario: UserProfile | null = null, trasRegistro = false) {
+    if (debeMostrarPasoDni(usuario, trasRegistro)) {
+      setPasoDni(usuario);
+      return;
+    }
     onOpenChange(false);
-    // TODO: actualizar estado de sesión global cuando esté implementado
   }
 
   async function handleGoogleSignIn() {
@@ -360,11 +384,8 @@ export function AuthDialog({ open, onOpenChange, defaultTab = "register" }: Auth
     setSocialLoading(true);
     try {
       const result = await loginWithGoogle();
-      // loginWithGoogle in context saves tokens and sets user
-      if (result.isNewUser) {
-        console.log("[Auth] Usuario nuevo — redirigir a completar perfil");
-      }
-      handleSuccess();
+      // Usuario nuevo o sin DNI: completa su perfil y su DNI en el paso siguiente (ya tiene sesión)
+      handleSuccess(result.user);
     } catch (err) {
       console.error(err);
       setSocialError("No se pudo iniciar sesión con Google. Intenta de nuevo.");
@@ -378,14 +399,21 @@ export function AuthDialog({ open, onOpenChange, defaultTab = "register" }: Auth
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle className="text-2xl font-extrabold tracking-tight">
-            {tab === "login" ? "Bienvenido de nuevo" : "Crea tu cuenta"}
+            {pasoDni ? "Tus datos del DNI" : tab === "login" ? "Bienvenido de nuevo" : "Crea tu cuenta"}
           </DialogTitle>
           <DialogDescription>
-            {tab === "login"
-              ? "Ingresa tus credenciales para acceder a Paku."
-              : "Regístrate gratis y agenda el primer servicio."}
+            {pasoDni
+              ? "Un último paso para completar tu perfil."
+              : tab === "login"
+                ? "Ingresa tus credenciales para acceder a Paku."
+                : "Regístrate gratis y agenda el primer servicio."}
           </DialogDescription>
         </DialogHeader>
+
+        {pasoDni ? (
+          <DniOnboardingStep usuario={pasoDni} onListo={() => onOpenChange(false)} />
+        ) : (
+        <>
 
         {/* Selector de tab */}
         <TabSelector active={tab} onChange={setTab} />
@@ -394,7 +422,7 @@ export function AuthDialog({ open, onOpenChange, defaultTab = "register" }: Auth
         {tab === "login" ? (
           <LoginForm onSuccess={handleSuccess} onClose={() => onOpenChange(false)} />
         ) : (
-          <RegisterForm onSuccess={handleSuccess} />
+          <RegisterForm onSuccess={(usuario) => handleSuccess(usuario, true)} />
         )}
 
         {/* Separador */}
@@ -463,6 +491,8 @@ export function AuthDialog({ open, onOpenChange, defaultTab = "register" }: Auth
             </>
           )}
         </p>
+        </>
+        )}
       </DialogContent>
     </Dialog>
   );

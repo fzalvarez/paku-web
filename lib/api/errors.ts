@@ -38,6 +38,13 @@ const CODE_MESSAGES: Record<string, string> = {
   // Saldo por diferencia de peso (C-24)
   PENDING_BALANCE: "Tienes un saldo pendiente por diferencia de peso. Págalo para pedir otro servicio.",
   PET_WEIGHT_LOCKED: "No puedes cambiar el peso mientras tu mascota tenga un servicio solicitado.",
+  // DNI (feature 0027)
+  DNI_ALREADY_REGISTERED: "Este DNI ya está registrado en otra cuenta. Si es tuyo, contáctanos para revisarlo.",
+  DNI_REQUIRED: "Ingresa tu DNI para completar tu perfil.",
+  DNI_NOT_FOUND: "No encontramos ese DNI. Revisa el número o escribe tus datos a mano.",
+  DNI_LOOKUP_UNAVAILABLE: "La consulta de DNI no está disponible ahora. Puedes continuar sin ella.",
+  DNI_LOOKUP_FORBIDDEN: "La consulta de DNI es solo para completar tu perfil.",
+  DNI_LOOKUP_RATE_LIMITED: "Hiciste muchas consultas de DNI. Espera un momento y vuelve a intentar.",
   // Otros
   TOO_MANY_ATTEMPTS: "Demasiados intentos. Espera un momento y vuelve a intentar.",
   EMAIL_ALREADY_REGISTERED: "El email ya está registrado.",

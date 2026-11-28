@@ -90,4 +90,8 @@ export const ENDPOINTS = {
     SIGNED_UPLOAD: "/media/signed-upload",
     CONFIRM_PHOTO: "/media/confirm-profile-photo",
   },
+  INVOICING: {
+    ORDER_DOCUMENTS: (orderId: string) => `/invoicing/orders/${orderId}/documents`,
+    DOCUMENT_PDF: (id: string) => `/invoicing/documents/${id}/pdf`,
+  },
 } as const;
