@@ -26,14 +26,12 @@ export function safePhotoUrl(url?: string | null): string | null {
  */
 export function calcPetAge(birthDate?: string | null): string {
   if (!birthDate) return "-";
-  const d = new Date(birthDate);
-  if (Number.isNaN(d.getTime())) return "-";
-
-  const now = new Date();
-  let months =
-    (now.getFullYear() - d.getFullYear()) * 12 +
-    (now.getMonth() - d.getMonth());
-  if (now.getDate() < d.getDate()) months -= 1;
+  // Se compara por partes: new Date("YYYY-MM-DD") es medianoche UTC, que en Lima cae el día anterior.
+  const [by, bm, bd] = birthDate.slice(0, 10).split("-").map(Number);
+  if (!by || !bm || !bd) return "-";
+  const [ty, tm, td] = todayLima().split("-").map(Number);
+  let months = (ty - by) * 12 + (tm - bm);
+  if (td < bd) months -= 1;
   if (months < 0) months = 0;
 
   const years = Math.floor(months / 12);
